@@ -1,0 +1,61 @@
+# Gesture Control
+
+An early, local-only implementation of the [stack plan](gesture_control_stack_plan.md) for KDE Plasma. This version provides live webcam capture, MediaPipe hand landmarks, pinch-arm plus lateral-flick recognition, and KWin Show Desktop. Flick thresholds still need calibration on the target webcam.
+
+## Setup
+
+Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then from this directory run:
+
+```bash
+uv sync --locked
+```
+
+The camera and D-Bus checks must run in the signed-in KDE graphical session. They cannot be validated from a shell without camera and session-bus access.
+
+## Try it
+
+List camera nodes and formats:
+
+```bash
+v4l2-ctl --list-devices
+v4l2-ctl -d /dev/video0 --list-formats-ext
+```
+
+Capture a short camera sample (the camera is released when the command ends):
+
+```bash
+uv run gesture-control camera probe --device /dev/video0 --width 640 --height 480 --fps 30 --seconds 5
+```
+
+Check KWin and screen-lock status, then run a no-side-effect action check:
+
+```bash
+uv run gesture-control doctor
+uv run gesture-control desktop show
+```
+
+Start live recognition with the annotated camera preview:
+
+```bash
+uv run gesture-control run --device /dev/video0
+```
+
+The first run downloads the official hand-landmarker model into the local cache and verifies its SHA-256. The gesture is: pinch thumb and index, hold briefly, move your hand laterally, then open the pinch within about 1.5 seconds. Either direction is accepted by default; pass `--direction left` or `--direction right` to require one side. Press `q` or Escape in the preview to stop.
+
+Try recognition without changing the desktop first:
+
+```bash
+uv run gesture-control run --device /dev/video0 --dry-run
+```
+
+The normal `run` command opens Show Desktop on a recognized flick and keeps KWin's D-Bus connection alive. The action is skipped if the screen is locked or the lock state cannot be determined. Use `--no-preview` to run without an OpenCV window.
+
+Point with your index finger while curling the other fingers to control the system cursor. As the fingertip moves in the camera view, the cursor moves by the corresponding smoothed relative distance; the preview adds a crosshair at the tracked fingertip. Cursor injection uses `ydotool`; on systems with its packaged user service, start it with `systemctl --user enable --now ydotool.service`. The daemon also needs access to `/dev/uinput`. If the app cannot read the desktop dimensions through `xrandr`, pass them explicitly with `--screen-size 1920x1080`. Adjust speed with `--cursor-sensitivity` (default `1.0`). Use `--no-cursor` to keep flick control while disabling cursor movement. `--dry-run` leaves the desktop and cursor unchanged. A detected pointing pose takes priority over flick detection.
+
+You can also exercise the connector directly. This command keeps its D-Bus connection open until Ctrl+C, following KWin's caller-lifetime behavior:
+
+```bash
+uv run gesture-control desktop show --apply
+```
+
+Camera frames are processed locally in memory and are not saved or transmitted.
