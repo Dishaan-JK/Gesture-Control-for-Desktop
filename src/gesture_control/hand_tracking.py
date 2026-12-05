@@ -16,14 +16,20 @@ MODEL_SHA256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
 
 
 def default_model_path() -> Path:
+    bundled_model = Path(__file__).with_name("hand_landmarker.task")
+    if bundled_model.is_file():
+        return bundled_model
     cache_root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
     return cache_root / "gesture-control" / "hand_landmarker.task"
 
 
 def ensure_model(path: Path | None = None) -> Path:
     model_path = path or default_model_path()
-    if model_path.is_file() and _sha256(model_path) == MODEL_SHA256:
-        return model_path
+    if model_path.is_file():
+        if _sha256(model_path) == MODEL_SHA256:
+            return model_path
+        if path is not None or model_path == Path(__file__).with_name("hand_landmarker.task"):
+            raise RuntimeError(f"Hand model at {model_path} does not match the pinned official model checksum")
     if path is not None and model_path.exists():
         raise RuntimeError(f"Hand model at {model_path} does not match the pinned official model checksum")
 

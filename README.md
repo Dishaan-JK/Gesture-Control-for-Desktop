@@ -40,7 +40,7 @@ Start live recognition with the annotated camera preview:
 uv run gesture-control run --device /dev/video0
 ```
 
-The first run downloads the official hand-landmarker model into the local cache and verifies its SHA-256. The gesture is: pinch thumb and index, hold briefly, move your hand laterally, then open the pinch within about 1.5 seconds. Either direction is accepted by default; pass `--direction left` or `--direction right` to require one side. Press `q` or Escape in the preview to stop.
+The official hand-landmarker model is bundled with the package and its SHA-256 is verified before use. If the bundled file is missing from a source checkout, the app downloads it into the local cache. The gesture is: pinch thumb and index, hold briefly, move your hand laterally, then open the pinch within about 1.5 seconds. Either direction is accepted by default; pass `--direction left` or `--direction right` to require one side. Press `q` or Escape in the preview to stop.
 
 Try recognition without changing the desktop first:
 
@@ -50,7 +50,9 @@ uv run gesture-control run --device /dev/video0 --dry-run
 
 The normal `run` command opens Show Desktop on a recognized flick and keeps KWin's D-Bus connection alive. The action is skipped if the screen is locked or the lock state cannot be determined. Use `--no-preview` to run without an OpenCV window.
 
-Point with your index finger while curling the other fingers to control the system cursor. As the fingertip moves in the camera view, the cursor moves by the corresponding smoothed relative distance; the preview adds a crosshair at the tracked fingertip. Cursor injection uses `ydotool`; on systems with its packaged user service, start it with `systemctl --user enable --now ydotool.service`. The daemon also needs access to `/dev/uinput`. If the app cannot read the desktop dimensions through `xrandr`, pass them explicitly with `--screen-size 1920x1080`. Adjust speed with `--cursor-sensitivity` (default `1.0`). Use `--no-cursor` to keep flick control while disabling cursor movement. `--dry-run` leaves the desktop and cursor unchanged. A detected pointing pose takes priority over flick detection.
+Point with your index finger while curling the other fingers to control the system cursor. As the fingertip moves in the camera view, the cursor moves by the corresponding smoothed relative distance; horizontal movement is corrected for the mirrored webcam preview so physical left moves the desktop cursor left. The preview adds a crosshair at the tracked fingertip. Cursor injection uses `ydotool`; on systems with its packaged user service, start it with `systemctl --user enable --now ydotool.service`. The daemon also needs access to `/dev/uinput`. If the app cannot read the desktop dimensions through `xrandr`, pass them explicitly with `--screen-size 1920x1080`. Adjust speed with `--cursor-sensitivity` (default `1.0`). Use `--no-cursor` to keep flick control while disabling cursor movement. `--dry-run` leaves the desktop and cursor unchanged. A detected pointing pose takes priority over flick detection.
+
+The bundled MediaPipe hand-landmarker model is a third-party asset distributed under Apache-2.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).
 
 You can also exercise the connector directly. This command keeps its D-Bus connection open until Ctrl+C, following KWin's caller-lifetime behavior:
 

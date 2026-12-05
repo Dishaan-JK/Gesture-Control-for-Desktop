@@ -74,7 +74,9 @@ class YdotoolPointer:
 
         smoothed_x = self.filtered_x + self.smoothing * (x - self.filtered_x)
         smoothed_y = self.filtered_y + self.smoothing * (y - self.filtered_y)
-        delta_x = round((smoothed_x - self.filtered_x) * self.width * self.sensitivity)
+        # The preview is mirrored, so reverse its horizontal coordinate delta
+        # to keep physical left/right movement aligned with the desktop cursor.
+        delta_x = round((self.filtered_x - smoothed_x) * self.width * self.sensitivity)
         delta_y = round((smoothed_y - self.filtered_y) * self.height * self.sensitivity)
         self.filtered_x = smoothed_x
         self.filtered_y = smoothed_y
