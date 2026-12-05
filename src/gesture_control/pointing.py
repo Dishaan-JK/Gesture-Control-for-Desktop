@@ -16,26 +16,37 @@ class PointingResult:
     index_angle_degrees: float
     index_advantage: float
     curled_fingers: int
+    clicked: bool = False
 
 
 class PointingDetector:
-    """Detect a point using index extension, finger bends, and relative extension."""
+    """Detect a held point and inward thumb clicks in either pointing mode."""
 
     def __init__(
         self,
         *,
         hold_seconds: float = 0.08,
-        release_seconds: float = 0.18,
-        tracking_grace_seconds: float = 0.45,
+        release_seconds: float = 0.40,
+        tracking_grace_seconds: float = 0.80,
+        click_inward_distance_pointing: float = 0.24,
+        click_inward_distance_idle: float = 0.34,
+        click_window_seconds: float = 0.30,
+        click_cooldown_seconds: float = 0.45,
     ) -> None:
         self.hold_seconds = hold_seconds
         self.release_seconds = release_seconds
         self.tracking_grace_seconds = tracking_grace_seconds
+        self.click_inward_distance_pointing = click_inward_distance_pointing
+        self.click_inward_distance_idle = click_inward_distance_idle
+        self.click_window_seconds = click_window_seconds
+        self.click_cooldown_seconds = click_cooldown_seconds
         self.active = False
         self.candidate_since: float | None = None
         self.release_since: float | None = None
         self.last_seen_at: float | None = None
         self.last_result: PointingResult | None = None
+        self.thumb_distance_history: list[tuple[float, float]] = []
+        self.last_click_at = float("-inf")
 
     def reset(self) -> None:
         self.active = False
@@ -43,6 +54,8 @@ class PointingDetector:
         self.release_since = None
         self.last_seen_at = None
         self.last_result = None
+        self.thumb_distance_history.clear()
+        self.last_click_at = float("-inf")
 
     def hand_missing(self, now: float) -> PointingResult | None:
         """Keep a recent point lock through brief landmark detector dropouts."""
@@ -82,6 +95,15 @@ class PointingDetector:
 
         index_extension = _distance3(world_landmarks[5], world_landmarks[8]) / scale
         index_angle = _joint_angle(world_landmarks[5], world_landmarks[6], world_landmarks[8])
+        palm_center_points = [
+            world_landmarks[5],
+            world_landmarks[9],
+            world_landmarks[13],
+            world_landmarks[17],
+        ]
+        thumb_palm_distance = (
+            _distance_to_centroid3(world_landmarks[4], palm_center_points) / scale
+        )
         other_fingers = ((9, 10, 12), (13, 14, 16), (17, 18, 20))
         other_extensions = [
             _distance3(world_landmarks[mcp], world_landmarks[tip]) / scale
@@ -95,6 +117,27 @@ class PointingDetector:
         index_advantage = index_extension - max(other_extensions)
         index_extended = index_extension >= 0.50 and index_angle >= 130.0
         is_pointing = index_extended and (folded >= 1 or index_advantage >= 0.10)
+
+        clicked = False
+        self.thumb_distance_history = [
+            sample
+            for sample in self.thumb_distance_history
+            if 0.0 < now - sample[0] <= self.click_window_seconds
+        ]
+        if self.thumb_distance_history:
+            most_outward_distance = max(distance for _, distance in self.thumb_distance_history)
+            inward_distance = most_outward_distance - thumb_palm_distance
+            click_threshold = (
+                self.click_inward_distance_pointing
+                if self.active or is_pointing
+                else self.click_inward_distance_idle
+            )
+            if (
+                inward_distance >= click_threshold
+                and now - self.last_click_at >= self.click_cooldown_seconds
+            ):
+                clicked = True
+                self.last_click_at = now
 
         if is_pointing:
             self.release_since = None
@@ -112,6 +155,8 @@ class PointingDetector:
             else:
                 self.release_since = None
 
+        self.thumb_distance_history.append((now, thumb_palm_distance))
+
         tip = image_landmarks[8]
         self.last_seen_at = now
         self.last_result = PointingResult(
@@ -123,12 +168,25 @@ class PointingDetector:
             index_angle_degrees=index_angle,
             index_advantage=index_advantage,
             curled_fingers=folded,
+            clicked=clicked,
         )
         return self.last_result
 
 
 def _distance3(a, b) -> float:
     return math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2)
+
+
+def _distance_to_centroid3(point, landmarks) -> float:
+    count = len(landmarks)
+    center_x = sum(landmark.x for landmark in landmarks) / count
+    center_y = sum(landmark.y for landmark in landmarks) / count
+    center_z = sum(landmark.z for landmark in landmarks) / count
+    return math.sqrt(
+        (point.x - center_x) ** 2
+        + (point.y - center_y) ** 2
+        + (point.z - center_z) ** 2
+    )
 
 
 def _joint_angle(a, b, c) -> float:

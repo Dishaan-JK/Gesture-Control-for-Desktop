@@ -44,15 +44,15 @@ class YdotoolPointer:
         width: int,
         height: int,
         *,
-        sensitivity: float = 1.0,
+        sensitivity: float = 2.0,
         smoothing: float = 0.48,
-        max_step: int = 56,
+        max_step: int = 80,
     ) -> None:
         self.command = shutil.which("ydotool")
         if self.command is None:
             raise PointerUnavailable("ydotool is not installed")
-        if not 0.05 <= sensitivity <= 3.0:
-            raise ValueError("cursor sensitivity must be between 0.05 and 3.0")
+        if not 0.05 <= sensitivity <= 5.0:
+            raise ValueError("cursor sensitivity must be between 0.05 and 5.0")
         self.width = width
         self.height = height
         self.sensitivity = sensitivity
@@ -74,8 +74,8 @@ class YdotoolPointer:
 
         smoothed_x = self.filtered_x + self.smoothing * (x - self.filtered_x)
         smoothed_y = self.filtered_y + self.smoothing * (y - self.filtered_y)
-        # The preview is mirrored, so reverse its horizontal coordinate delta
-        # to keep physical left/right movement aligned with the desktop cursor.
+        # The preview is mirrored, so reverse horizontal image motion to make
+        # the desktop cursor follow the hand's physical left/right movement.
         delta_x = round((self.filtered_x - smoothed_x) * self.width * self.sensitivity)
         delta_y = round((smoothed_y - self.filtered_y) * self.height * self.sensitivity)
         self.filtered_x = smoothed_x
@@ -102,3 +102,19 @@ class YdotoolPointer:
                 raise PointerUnavailable(f"ydotool failed: {details}")
             self.last_sent_at = now
         return delta_x, delta_y
+
+    def click(self) -> None:
+        """Send a left-button click through the ydotool daemon."""
+        try:
+            result = subprocess.run(
+                [self.command, "click", "0xC0"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=0.3,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise PointerUnavailable(f"ydotool could not click: {exc}") from exc
+        if result.returncode != 0:
+            details = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+            raise PointerUnavailable(f"ydotool click failed: {details}")

@@ -30,7 +30,7 @@ async def run_live(
     dry_run: bool,
     preview: bool,
     cursor_control: bool = True,
-    cursor_sensitivity: float = 1.0,
+    cursor_sensitivity: float = 2.0,
     screen_width: int | None = None,
     screen_height: int | None = None,
     inference_delegate: str = "auto",
@@ -169,7 +169,7 @@ async def run_live(
                     pointing = pointing_detector.update(
                         hands[0], result.hand_world_landmarks[0], frame_time
                     )
-                    if pointing.active or pointing.candidate:
+                    if pointing.active or pointing.candidate or pointing.clicked:
                         pointing_suppress_until = frame_time + 0.45
                     pointing_mode = cursor_control and (
                         pointing.active
@@ -189,7 +189,26 @@ async def run_live(
                         flick = recognizer.update(hands[0], frame.shape[1], frame.shape[0], frame_time)
                         status = flick.status
                     if cursor_control:
-                        if pointing.active:
+                        if pointing.clicked:
+                            if dry_run:
+                                status = "thumb inward detected - dry run; click skipped"
+                            elif pointer is None:
+                                status = f"thumb click detected; cursor unavailable: {pointer_error}"
+                            else:
+                                try:
+                                    movement = pointer.move(pointing.x, pointing.y) if pointing.active else None
+                                    pointer.click()
+                                    status = (
+                                        f"thumb click; cursor moved {movement[0]:+d}, {movement[1]:+d}"
+                                        if movement is not None
+                                        else "thumb click"
+                                    )
+                                except PointerUnavailable as exc:
+                                    pointer_error = str(exc)
+                                    pointer = None
+                                    status = f"cursor unavailable: {pointer_error}"
+                                    print(status)
+                        elif pointing.active:
                             if dry_run:
                                 status = "pointing detected - dry run; cursor unchanged"
                             elif pointer is None:

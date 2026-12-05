@@ -44,7 +44,12 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--no-preview", action="store_true", help="hide the live camera and landmark window")
     run.add_argument("--no-cursor", action="store_true", help="disable index-point cursor control")
     run.add_argument("--screen-size", type=_parse_screen_size, help="desktop size for cursor mapping, e.g. 1920x1080")
-    run.add_argument("--cursor-sensitivity", type=float, default=1.0, help="relative cursor speed multiplier")
+    run.add_argument(
+        "--cursor-sensitivity",
+        type=float,
+        default=2.0,
+        help="relative cursor speed multiplier (0.05 to 5; default: 2)",
+    )
     run.add_argument(
         "--inference-delegate",
         choices=("auto", "gpu", "cpu"),
