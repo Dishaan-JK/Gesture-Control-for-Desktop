@@ -35,7 +35,7 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser("run", help="start live hand-flick detection")
     run.add_argument("--device", default="0", help="V4L2 index or device path (default: 0)")
-    run.add_argument("--model", type=Path, help="hand_landmarker.task path (downloaded to cache if omitted)")
+    run.add_argument("--model", type=Path, help="use a specific hand_landmarker.task file instead of the bundled model")
     run.add_argument("--direction", choices=("any", "left", "right"), default="any", help="flick direction; defaults to either lateral direction")
     run.add_argument("--width", type=int, default=640)
     run.add_argument("--height", type=int, default=480)
@@ -45,6 +45,12 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--no-cursor", action="store_true", help="disable index-point cursor control")
     run.add_argument("--screen-size", type=_parse_screen_size, help="desktop size for cursor mapping, e.g. 1920x1080")
     run.add_argument("--cursor-sensitivity", type=float, default=1.0, help="relative cursor speed multiplier")
+    run.add_argument(
+        "--inference-delegate",
+        choices=("auto", "gpu", "cpu"),
+        default="auto",
+        help="inference device; auto tries GPU then falls back to CPU",
+    )
     return parser
 
 
@@ -142,6 +148,7 @@ def main() -> int:
                     preview=not args.no_preview,
                     cursor_control=not args.no_cursor,
                     cursor_sensitivity=args.cursor_sensitivity,
+                    inference_delegate=args.inference_delegate,
                     screen_width=args.screen_size[0] if args.screen_size else None,
                     screen_height=args.screen_size[1] if args.screen_size else None,
                     width=args.width,

@@ -91,11 +91,22 @@ class KWinConnector:
         self._require_connected()
         if await self.showing_desktop():
             return False
-        try:
-            await self._kwin.call_show_desktop(True)
-        except Exception as exc:
-            raise KWinUnavailable(f"KWin rejected the Show Desktop request: {exc}") from exc
+        await self.set_show_desktop(True)
         return True
+
+    async def set_show_desktop(self, visible: bool) -> None:
+        """Set KWin's Show Desktop state to the requested value."""
+        self._require_connected()
+        try:
+            await self._kwin.call_show_desktop(visible)
+        except Exception as exc:
+            raise KWinUnavailable(f"KWin rejected the Show Desktop state change: {exc}") from exc
+
+    async def toggle_show_desktop(self) -> bool:
+        """Toggle Show Desktop and return the new visibility state."""
+        visible = not await self.showing_desktop()
+        await self.set_show_desktop(visible)
+        return visible
 
     def _require_connected(self) -> None:
         if self._bus is None or self._kwin is None or self._properties is None:

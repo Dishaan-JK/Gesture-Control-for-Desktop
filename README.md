@@ -48,7 +48,7 @@ Try recognition without changing the desktop first:
 uv run gesture-control run --device /dev/video0 --dry-run
 ```
 
-The normal `run` command opens Show Desktop on a recognized flick and keeps KWin's D-Bus connection alive. The action is skipped if the screen is locked or the lock state cannot be determined. Use `--no-preview` to run without an OpenCV window.
+The normal `run` command toggles Show Desktop on each recognized flick: it shows the desktop when windows are visible and restores the windows on the next flick. The action is skipped if the screen is locked or the lock state cannot be determined. Inference tries the GPU delegate first and falls back to CPU when it cannot initialize; use `--inference-delegate cpu` to force CPU or `--inference-delegate gpu` to require GPU. Use `--no-preview` to run without an OpenCV window.
 
 Point with your index finger while curling the other fingers to control the system cursor. As the fingertip moves in the camera view, the cursor moves by the corresponding smoothed relative distance; horizontal movement is corrected for the mirrored webcam preview so physical left moves the desktop cursor left. The preview adds a crosshair at the tracked fingertip. Cursor injection uses `ydotool`; on systems with its packaged user service, start it with `systemctl --user enable --now ydotool.service`. The daemon also needs access to `/dev/uinput`. If the app cannot read the desktop dimensions through `xrandr`, pass them explicitly with `--screen-size 1920x1080`. Adjust speed with `--cursor-sensitivity` (default `1.0`). Use `--no-cursor` to keep flick control while disabling cursor movement. `--dry-run` leaves the desktop and cursor unchanged. A detected pointing pose takes priority over flick detection.
 

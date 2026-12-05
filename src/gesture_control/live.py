@@ -33,6 +33,7 @@ async def run_live(
     cursor_sensitivity: float = 1.0,
     screen_width: int | None = None,
     screen_height: int | None = None,
+    inference_delegate: str = "auto",
     width: int = 640,
     height: int = 480,
     fps: float = 30.0,
@@ -41,7 +42,8 @@ async def run_live(
     import mediapipe as mp
 
     resolved_model = ensure_model(model_path)
-    _, landmarker = create_landmarker(resolved_model)
+    _, landmarker, selected_delegate = create_landmarker(resolved_model, inference_delegate)
+    print(f"Hand landmark inference: {selected_delegate}.")
     recognizer = FlickRecognizer(FlickSettings(direction=direction))
     pointing_detector = PointingDetector()
     pointer = None
@@ -234,13 +236,14 @@ async def run_live(
                             if lock_state is not LockState.UNLOCKED:
                                 status = f"flick ignored: screen lock {lock_state.value}"
                                 recognizer.reset()
-                            elif await kwin.showing_desktop():
-                                status = "flick detected; desktop is already visible"
-                                print("Flick detected; desktop is already visible.")
                             else:
-                                await kwin.show_desktop()
-                                status = "desktop opened"
-                                print(f"Flick #{event_count}: Show Desktop opened.")
+                                desktop_visible = await kwin.toggle_show_desktop()
+                                if desktop_visible:
+                                    status = "desktop shown"
+                                    print(f"Flick #{event_count}: Show Desktop opened.")
+                                else:
+                                    status = "windows restored"
+                                    print(f"Flick #{event_count}: Windows restored.")
                         except KWinUnavailable as exc:
                             status = f"flick detected; KWin unavailable: {exc}"
                             recognizer.reset()

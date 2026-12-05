@@ -62,23 +62,46 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def create_landmarker(model_path: Path):
+def create_landmarker(model_path: Path, delegate: str = "auto"):
     try:
         import mediapipe as mp
     except ImportError as exc:
         raise RuntimeError("MediaPipe is missing. Run `uv sync --locked` first.") from exc
 
-    options = mp.tasks.vision.HandLandmarkerOptions(
-        base_options=mp.tasks.BaseOptions(
-            model_asset_path=str(model_path),
-            delegate=mp.tasks.BaseOptions.Delegate.CPU,
-        ),
-        running_mode=mp.tasks.vision.RunningMode.VIDEO,
-        num_hands=1,
-        # The preview runs at roughly 15 FPS in dim rooms; slightly lower
-        # cutoffs make the tracker less likely to drop a moving hand.
-        min_hand_detection_confidence=0.45,
-        min_hand_presence_confidence=0.40,
-        min_tracking_confidence=0.40,
-    )
-    return mp, mp.tasks.vision.HandLandmarker.create_from_options(options)
+    if delegate not in {"auto", "cpu", "gpu"}:
+        raise ValueError("delegate must be 'auto', 'cpu', or 'gpu'")
+
+    base_options = mp.tasks.BaseOptions
+    delegate_choices = base_options.Delegate
+    if delegate == "cpu":
+        attempts = ((delegate_choices.CPU, "CPU"),)
+    elif delegate == "gpu":
+        gpu = getattr(delegate_choices, "GPU", None)
+        if gpu is None:
+            raise RuntimeError("This MediaPipe build does not expose a GPU delegate")
+        attempts = ((gpu, "GPU"),)
+    else:
+        gpu = getattr(delegate_choices, "GPU", None)
+        attempts = (
+            ((gpu, "GPU"),) if gpu is not None else ()
+        ) + ((delegate_choices.CPU, "CPU fallback"),)
+
+    errors: list[str] = []
+    for selected_delegate, label in attempts:
+        options = mp.tasks.vision.HandLandmarkerOptions(
+            base_options=base_options(
+                model_asset_path=str(model_path),
+                delegate=selected_delegate,
+            ),
+            running_mode=mp.tasks.vision.RunningMode.VIDEO,
+            num_hands=1,
+            min_hand_detection_confidence=0.55,
+            min_hand_presence_confidence=0.55,
+            min_tracking_confidence=0.55,
+        )
+        try:
+            landmarker = mp.tasks.vision.HandLandmarker.create_from_options(options)
+            return mp, landmarker, label
+        except Exception as exc:
+            errors.append(f"{label}: {exc}")
+    raise RuntimeError("Could not initialize hand landmarker (" + "; ".join(errors) + ")")
