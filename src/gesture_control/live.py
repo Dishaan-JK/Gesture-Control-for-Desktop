@@ -11,7 +11,19 @@ from .flick import FlickRecognizer, FlickSettings
 from .hand_tracking import create_landmarker, ensure_model
 from .kwin import KWinConnector, KWinUnavailable, LockState
 from .pointing import PointingDetector, PointingResult
-from .pointer import PointerUnavailable, YdotoolPointer, screen_size
+from .pointer import (
+    PointerUnavailable,
+    YdotoolPointer,
+    open_window_overview,
+    screen_size,
+    switch_to_previous_window,
+)
+from .window_switch import (
+    FourFingerOverviewRecognizer,
+    FourFingerOverviewResult,
+    TwoFingerWaveRecognizer,
+    WindowWaveResult,
+)
 
 HAND_CONNECTIONS = (
     (0, 1), (1, 2), (2, 3), (3, 4),
@@ -46,6 +58,8 @@ async def run_live(
     print(f"Hand landmark inference: {selected_delegate}.")
     recognizer = FlickRecognizer(FlickSettings(direction=direction))
     pointing_detector = PointingDetector()
+    window_switcher = TwoFingerWaveRecognizer()
+    window_overview = FourFingerOverviewRecognizer()
     pointer = None
     pointer_error = "cursor control disabled"
     if cursor_control:
@@ -77,11 +91,13 @@ async def run_live(
             direction_label = "either direction" if direction == "any" else f"{direction} in the unmirrored camera image"
             print(f"Using camera {device}; gesture direction: {direction_label}.")
             print("Pinch thumb and index, flick sideways, then open the pinch within about 1.5 seconds.")
+            print("Hold index and middle fingers straight, then move your hand horizontally or vertically to switch windows.")
+            print("Hold all four fingers straight briefly to open KDE Overview; lower your hand and click a window to select it.")
             if cursor_control:
                 print("Point with your index finger and curl the other fingers to move the desktop cursor.")
             print("Press q or Escape in the preview to stop." if preview else "Press Ctrl+C to stop.")
             if dry_run:
-                print("Dry run is on: flicks will be reported but will not change the desktop.")
+                print("Dry run is on: gestures will be reported without changing the desktop or cursor.")
             if preview:
                 cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
@@ -101,6 +117,8 @@ async def run_live(
                         camera = None
                     recognizer.reset()
                     pointing_detector.reset()
+                    window_switcher.reset()
+                    window_overview.reset()
                     pointing_suppress_until = 0.0
                     if lock_state is LockState.LOCKED:
                         status = "screen locked; camera released"
@@ -145,6 +163,8 @@ async def run_live(
                     camera.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                     status = "show pinch to arm"
                     recognizer.reset()
+                    window_switcher.reset()
+                    window_overview.reset()
                     print(f"Camera opened at {int(camera.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(camera.get(cv2.CAP_PROP_FRAME_HEIGHT))}.")
 
                 ok, frame = camera.read()
@@ -153,6 +173,8 @@ async def run_live(
                     camera = None
                     recognizer.hand_lost()
                     pointing_detector.reset()
+                    window_switcher.reset()
+                    window_overview.reset()
                     status = "camera frame lost; reconnecting"
                     continue
 
@@ -164,32 +186,65 @@ async def run_live(
                 hands = result.hand_landmarks
                 flick = None
                 pointing = None
+                window_wave: WindowWaveResult | None = None
+                window_overview_result: FourFingerOverviewResult | None = None
                 if len(hands) == 1:
                     frame_time = time.monotonic()
-                    pointing = pointing_detector.update(
+                    window_overview_result = window_overview.update(
                         hands[0], result.hand_world_landmarks[0], frame_time
                     )
-                    if pointing.active or pointing.candidate or pointing.clicked:
-                        pointing_suppress_until = frame_time + 0.45
-                    pointing_mode = cursor_control and (
+                    window_wave = window_switcher.update(
+                        hands[0], result.hand_world_landmarks[0], frame_time
+                    )
+                    pointing = pointing_detector.update(
+                        hands[0],
+                        result.hand_world_landmarks[0],
+                        frame_time,
+                        allow_click=not window_wave.pose and not window_overview_result.pose,
+                    )
+                    if (
                         pointing.active
                         or pointing.candidate
-                        or frame_time < pointing_suppress_until
-                    )
-                    if pointing_mode:
+                        or pointing.clicked
+                        or window_wave.pose
+                        or window_overview_result.pose
+                    ):
+                        pointing_suppress_until = frame_time + 0.45
+                    if window_overview_result.pose:
+                        window_switcher.reset()
                         recognizer.reset()
                         flick = None
-                        if pointing.active:
-                            status = "pointing active; move index to steer cursor"
-                        elif pointing.candidate:
-                            status = "pointing pose found; hold it briefly"
-                        else:
-                            status = "point released; gesture paused briefly"
+                        status = f"four-finger overview: {window_overview_result.status}"
+                    elif window_wave.pose:
+                        recognizer.reset()
+                        flick = None
+                        status = f"two-finger wave: {window_wave.status}"
                     else:
-                        flick = recognizer.update(hands[0], frame.shape[1], frame.shape[0], frame_time)
-                        status = flick.status
+                        pointing_mode = cursor_control and (
+                            pointing.active
+                            or pointing.candidate
+                            or frame_time < pointing_suppress_until
+                        )
+                        if pointing_mode:
+                            recognizer.reset()
+                            flick = None
+                            if pointing.active:
+                                status = "pointing active; move index to steer cursor"
+                            elif pointing.candidate:
+                                status = "pointing pose found; hold it briefly"
+                            else:
+                                status = "point released; gesture paused briefly"
+                        else:
+                            flick = recognizer.update(hands[0], frame.shape[1], frame.shape[0], frame_time)
+                            status = flick.status
                     if cursor_control:
-                        if pointing.clicked:
+                        if window_overview_result.pose:
+                            if pointer is not None:
+                                pointer.reset_anchor()
+                        elif window_wave.pose:
+                            if pointer is not None:
+                                pointer.reset_anchor()
+                        elif pointing.clicked:
                             if dry_run:
                                 status = "thumb inward detected - dry run; click skipped"
                             elif pointer is None:
@@ -228,6 +283,8 @@ async def run_live(
                             pointer.reset_anchor()
                 else:
                     frame_time = time.monotonic()
+                    window_overview_result = window_overview.hand_lost(frame_time)
+                    window_switcher.hand_lost(frame_time)
                     pointing = pointing_detector.hand_missing(frame_time)
                     if pointer is not None:
                         # Re-anchor on the next landmark frame instead of turning the gap
@@ -243,6 +300,40 @@ async def run_live(
                     else:
                         recognizer.hand_lost()
                         status = "show one hand" if len(hands) > 1 else "hand not found"
+
+                if window_overview_result is not None and window_overview_result.opened:
+                    if dry_run:
+                        status = "four-finger overview detected - dry run; desktop unchanged"
+                        print("Four-finger overview detected (dry run); desktop unchanged.")
+                    else:
+                        try:
+                            lock_state = await kwin.lock_state()
+                            if lock_state is not LockState.UNLOCKED:
+                                status = f"window overview ignored: screen lock {lock_state.value}"
+                            else:
+                                open_window_overview()
+                                status = "KDE Overview opened; click a window to select it"
+                                print("Four-finger pose: KDE Overview opened for window selection.")
+                        except (KWinUnavailable, PointerUnavailable) as exc:
+                            status = f"window overview unavailable: {exc}"
+                            print(status)
+
+                if window_wave is not None and window_wave.triggered:
+                    if dry_run:
+                        status = "two-finger wave detected - dry run; window unchanged"
+                        print("Two-finger wave detected (dry run); window unchanged.")
+                    else:
+                        try:
+                            lock_state = await kwin.lock_state()
+                            if lock_state is not LockState.UNLOCKED:
+                                status = f"window switch ignored: screen lock {lock_state.value}"
+                            else:
+                                switch_to_previous_window()
+                                status = "previous window activated"
+                                print("Two-finger wave: previous window activated.")
+                        except (KWinUnavailable, PointerUnavailable) as exc:
+                            status = f"window switch unavailable: {exc}"
+                            print(status)
 
                 if flick is not None and flick.triggered:
                     event_count += 1

@@ -83,7 +83,14 @@ class PointingDetector:
             return previous
         return None
 
-    def update(self, image_landmarks, world_landmarks, now: float) -> PointingResult:
+    def update(
+        self,
+        image_landmarks,
+        world_landmarks,
+        now: float,
+        *,
+        allow_click: bool = True,
+    ) -> PointingResult:
         if len(image_landmarks) < 21 or len(world_landmarks) < 21:
             self.reset()
             return PointingResult(False, False, 0.0, 0.0, 0.0, 0.0, 0.0, 0)
@@ -119,25 +126,28 @@ class PointingDetector:
         is_pointing = index_extended and (folded >= 1 or index_advantage >= 0.10)
 
         clicked = False
-        self.thumb_distance_history = [
-            sample
-            for sample in self.thumb_distance_history
-            if 0.0 < now - sample[0] <= self.click_window_seconds
-        ]
-        if self.thumb_distance_history:
-            most_outward_distance = max(distance for _, distance in self.thumb_distance_history)
-            inward_distance = most_outward_distance - thumb_palm_distance
-            click_threshold = (
-                self.click_inward_distance_pointing
-                if self.active or is_pointing
-                else self.click_inward_distance_idle
-            )
-            if (
-                inward_distance >= click_threshold
-                and now - self.last_click_at >= self.click_cooldown_seconds
-            ):
-                clicked = True
-                self.last_click_at = now
+        if allow_click:
+            self.thumb_distance_history = [
+                sample
+                for sample in self.thumb_distance_history
+                if 0.0 < now - sample[0] <= self.click_window_seconds
+            ]
+            if self.thumb_distance_history:
+                most_outward_distance = max(distance for _, distance in self.thumb_distance_history)
+                inward_distance = most_outward_distance - thumb_palm_distance
+                click_threshold = (
+                    self.click_inward_distance_pointing
+                    if self.active or is_pointing
+                    else self.click_inward_distance_idle
+                )
+                if (
+                    inward_distance >= click_threshold
+                    and now - self.last_click_at >= self.click_cooldown_seconds
+                ):
+                    clicked = True
+                    self.last_click_at = now
+        else:
+            self.thumb_distance_history.clear()
 
         if is_pointing:
             self.release_since = None
@@ -155,7 +165,8 @@ class PointingDetector:
             else:
                 self.release_since = None
 
-        self.thumb_distance_history.append((now, thumb_palm_distance))
+        if allow_click:
+            self.thumb_distance_history.append((now, thumb_palm_distance))
 
         tip = image_landmarks[8]
         self.last_seen_at = now

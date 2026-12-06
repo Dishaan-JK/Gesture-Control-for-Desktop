@@ -12,6 +12,35 @@ class PointerUnavailable(RuntimeError):
     pass
 
 
+def _send_ydotool_keys(action: str, *events: str) -> None:
+    command = shutil.which("ydotool")
+    if command is None:
+        raise PointerUnavailable("ydotool is not installed")
+    try:
+        result = subprocess.run(
+            [command, "key", *events],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=0.3,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PointerUnavailable(f"ydotool could not {action}: {exc}") from exc
+    if result.returncode != 0:
+        details = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+        raise PointerUnavailable(f"ydotool could not {action}: {details}")
+
+
+def switch_to_previous_window() -> None:
+    """Send the desktop's standard Alt+Tab shortcut through ydotool."""
+    _send_ydotool_keys("switch windows", "56:1", "15:1", "15:0", "56:0")
+
+
+def open_window_overview() -> None:
+    """Send KDE Plasma's Meta+W shortcut to open the clickable Overview."""
+    _send_ydotool_keys("open KDE Overview", "125:1", "17:1", "17:0", "125:0")
+
+
 def screen_size(width: int | None = None, height: int | None = None) -> tuple[int, int]:
     if (width is None) != (height is None):
         raise ValueError("screen width and height must be supplied together")
