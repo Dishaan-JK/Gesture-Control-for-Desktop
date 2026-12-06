@@ -27,6 +27,8 @@ def _parser() -> argparse.ArgumentParser:
     probe.add_argument("--height", type=int, default=480)
     probe.add_argument("--fps", type=float, default=30.0)
     probe.add_argument("--seconds", type=float, default=5.0)
+    probe.add_argument("--buffer-size", type=int, choices=range(1, 11), help="request a V4L2 buffer count (1 to 10)")
+    probe.add_argument("--processing-delay-ms", type=float, default=0, help="simulate per-frame processing time in milliseconds")
 
     desktop = commands.add_parser("desktop", help="KWin Show Desktop integration")
     desktop_commands = desktop.add_subparsers(dest="desktop_command", required=True)
@@ -42,7 +44,8 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--fps", type=float, default=30.0)
     run.add_argument("--dry-run", action="store_true", help="detect gestures without changing the desktop")
     run.add_argument("--no-preview", action="store_true", help="hide the live camera and landmark window")
-    run.add_argument("--no-cursor", action="store_true", help="disable index-point cursor control")
+    run.add_argument("--profile", action="store_true", help="report pipeline timing every five seconds")
+    run.add_argument("--no-cursor", action="store_true", help="disable cursor movement, two-hand clicks, and left-hold")
     run.add_argument("--screen-size", type=_parse_screen_size, help="desktop size for cursor mapping, e.g. 1920x1080")
     run.add_argument(
         "--cursor-sensitivity",
@@ -154,6 +157,7 @@ def main() -> int:
                     cursor_control=not args.no_cursor,
                     cursor_sensitivity=args.cursor_sensitivity,
                     inference_delegate=args.inference_delegate,
+                    profile=args.profile,
                     screen_width=args.screen_size[0] if args.screen_size else None,
                     screen_height=args.screen_size[1] if args.screen_size else None,
                     width=args.width,
@@ -175,6 +179,8 @@ def main() -> int:
                 height=args.height,
                 fps=args.fps,
                 seconds=args.seconds,
+                buffer_size=args.buffer_size,
+                processing_delay_ms=args.processing_delay_ms,
             )
         except (RuntimeError, ValueError) as exc:
             print(f"Camera probe failed: {exc}", file=sys.stderr)
@@ -183,6 +189,7 @@ def main() -> int:
         print(f"Negotiated frame: {report.width}x{report.height}")
         print(f"Requested FPS: {report.requested_fps:.1f}")
         print(f"Driver reported FPS: {report.reported_fps:.1f}")
+        print(f"Pixel format: {report.fourcc}; buffer count: {report.buffer_size:g}; buffer request accepted: {report.buffer_request_accepted}")
         print(f"Measured FPS: {report.measured_fps:.1f} ({report.frames} frames in {report.elapsed_seconds:.2f}s)")
         return 0
     return 2

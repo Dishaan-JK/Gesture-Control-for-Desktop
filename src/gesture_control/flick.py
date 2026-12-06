@@ -6,6 +6,8 @@ import math
 from dataclasses import dataclass
 from enum import Enum
 
+from .pinch_hold import measure_pinch_ratio
+
 
 class Phase(Enum):
     WAIT_PINCH = "pinch thumb and index"
@@ -72,6 +74,11 @@ class FlickRecognizer:
         self.phase = Phase.WAIT_PINCH
         self.pinch_started = None
         self.armed_at = None
+
+    def pinch_is_held(self, landmarks: object, frame_width: int, frame_height: int) -> bool:
+        """Return whether the current frame has the thumb-index pinch pose."""
+        pinch_ratio = measure_pinch_ratio(landmarks, frame_width, frame_height)
+        return pinch_ratio is not None and pinch_ratio <= self.settings.pinch_ratio
 
     def update(self, landmarks: object, frame_width: int, frame_height: int, now: float) -> FlickResult:
         points = [(float(point.x) * frame_width, float(point.y) * frame_height) for point in landmarks]

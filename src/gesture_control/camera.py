@@ -18,6 +18,14 @@ class CameraReport:
     measured_fps: float
     frames: int
     elapsed_seconds: float
+    fourcc: str
+    buffer_size: float
+    buffer_request_accepted: bool | None
+
+
+def camera_fourcc(capture) -> str:
+    value = int(capture.get(cv2.CAP_PROP_FOURCC))
+    return "".join(chr((value >> (8 * i)) & 0xff) if 32 <= ((value >> (8 * i)) & 0xff) < 127 else "?" for i in range(4))
 
 
 def parse_device(value: str) -> int | str:
@@ -35,9 +43,11 @@ def probe_camera(
     height: int = 480,
     fps: float = 30.0,
     seconds: float = 5.0,
+    buffer_size: int | None = None,
+    processing_delay_ms: float = 0.0,
 ) -> CameraReport:
-    if width <= 0 or height <= 0 or fps <= 0 or seconds <= 0:
-        raise ValueError("width, height, fps, and seconds must be positive")
+    if width <= 0 or height <= 0 or fps <= 0 or seconds <= 0 or not 0 <= processing_delay_ms <= 1000:
+        raise ValueError("width, height, fps, and seconds must be positive; processing delay must be between 0 and 1000 ms")
 
     capture = cv2.VideoCapture(parse_device(device), cv2.CAP_V4L2)
     if not capture.isOpened():
@@ -48,6 +58,7 @@ def probe_camera(
         capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         capture.set(cv2.CAP_PROP_FPS, fps)
+        accepted = capture.set(cv2.CAP_PROP_BUFFERSIZE, buffer_size) if buffer_size is not None else None
         reported_fps = capture.get(cv2.CAP_PROP_FPS)
 
         started = time.monotonic()
@@ -60,6 +71,8 @@ def probe_camera(
                 raise RuntimeError(f"Camera {device!r} stopped delivering frames")
             frames += 1
             actual_height, actual_width = frame.shape[:2]
+            if processing_delay_ms:
+                time.sleep(processing_delay_ms / 1000)
 
         elapsed = time.monotonic() - started
         return CameraReport(
@@ -71,6 +84,9 @@ def probe_camera(
             measured_fps=frames / elapsed if elapsed else 0.0,
             frames=frames,
             elapsed_seconds=elapsed,
+            fourcc=camera_fourcc(capture),
+            buffer_size=capture.get(cv2.CAP_PROP_BUFFERSIZE),
+            buffer_request_accepted=accepted,
         )
     finally:
         capture.release()

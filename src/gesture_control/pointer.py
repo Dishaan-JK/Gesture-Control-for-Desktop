@@ -36,9 +36,17 @@ def switch_to_previous_window() -> None:
     _send_ydotool_keys("switch windows", "56:1", "15:1", "15:0", "56:0")
 
 
-def open_window_overview() -> None:
-    """Send KDE Plasma's Meta+W shortcut to open the clickable Overview."""
-    _send_ydotool_keys("open KDE Overview", "125:1", "17:1", "17:0", "125:0")
+def scroll_down() -> None:
+    """Send five downward wheel steps; distance depends on the target app."""
+    command = shutil.which("ydotool")
+    if command is None:
+        raise PointerUnavailable("ydotool is not installed")
+    try:
+        result = subprocess.run([command, "mousemove", "--wheel", "--", "0", "-5"], check=False, capture_output=True, text=True, timeout=0.3)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise PointerUnavailable(f"ydotool could not scroll: {exc}") from exc
+    if result.returncode != 0:
+        raise PointerUnavailable(f"ydotool could not scroll: {result.stderr.strip() or result.stdout.strip() or result.returncode}")
 
 
 def screen_size(width: int | None = None, height: int | None = None) -> tuple[int, int]:
@@ -134,16 +142,31 @@ class YdotoolPointer:
 
     def click(self) -> None:
         """Send a left-button click through the ydotool daemon."""
+        self._click("0xC0", "click")
+
+    def right_click(self) -> None:
+        """Send a right-button click through the ydotool daemon."""
+        self._click("0xC1", "right click")
+
+    def press_left(self) -> None:
+        """Press and hold the left mouse button through ydotool."""
+        self._click("0x40", "press left mouse button")
+
+    def release_left(self) -> None:
+        """Release the held left mouse button through ydotool."""
+        self._click("0x80", "release left mouse button")
+
+    def _click(self, button: str, action: str) -> None:
         try:
             result = subprocess.run(
-                [self.command, "click", "0xC0"],
+                [self.command, "click", button],
                 check=False,
                 capture_output=True,
                 text=True,
                 timeout=0.3,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise PointerUnavailable(f"ydotool could not click: {exc}") from exc
+            raise PointerUnavailable(f"ydotool could not {action}: {exc}") from exc
         if result.returncode != 0:
             details = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
-            raise PointerUnavailable(f"ydotool click failed: {details}")
+            raise PointerUnavailable(f"ydotool could not {action}: {details}")

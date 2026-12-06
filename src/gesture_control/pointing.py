@@ -16,11 +16,11 @@ class PointingResult:
     index_angle_degrees: float
     index_advantage: float
     curled_fingers: int
-    clicked: bool = False
+    thumb_extension: float = 0.0
 
 
 class PointingDetector:
-    """Detect a held point and inward thumb clicks in either pointing mode."""
+    """Detect a held index-point pose."""
 
     def __init__(
         self,
@@ -28,25 +28,17 @@ class PointingDetector:
         hold_seconds: float = 0.08,
         release_seconds: float = 0.40,
         tracking_grace_seconds: float = 0.80,
-        click_inward_distance_pointing: float = 0.24,
-        click_inward_distance_idle: float = 0.34,
-        click_window_seconds: float = 0.30,
-        click_cooldown_seconds: float = 0.45,
+        thumb_extension_min: float = 0.50,
     ) -> None:
         self.hold_seconds = hold_seconds
         self.release_seconds = release_seconds
         self.tracking_grace_seconds = tracking_grace_seconds
-        self.click_inward_distance_pointing = click_inward_distance_pointing
-        self.click_inward_distance_idle = click_inward_distance_idle
-        self.click_window_seconds = click_window_seconds
-        self.click_cooldown_seconds = click_cooldown_seconds
+        self.thumb_extension_min = thumb_extension_min
         self.active = False
         self.candidate_since: float | None = None
         self.release_since: float | None = None
         self.last_seen_at: float | None = None
         self.last_result: PointingResult | None = None
-        self.thumb_distance_history: list[tuple[float, float]] = []
-        self.last_click_at = float("-inf")
 
     def reset(self) -> None:
         self.active = False
@@ -54,8 +46,6 @@ class PointingDetector:
         self.release_since = None
         self.last_seen_at = None
         self.last_result = None
-        self.thumb_distance_history.clear()
-        self.last_click_at = float("-inf")
 
     def hand_missing(self, now: float) -> PointingResult | None:
         """Keep a recent point lock through brief landmark detector dropouts."""
@@ -76,6 +66,7 @@ class PointingDetector:
                 index_angle_degrees=previous.index_angle_degrees,
                 index_advantage=previous.index_advantage,
                 curled_fingers=previous.curled_fingers,
+                thumb_extension=previous.thumb_extension,
             )
         if previous.candidate:
             # Do not count unseen frames toward the pose hold duration.
@@ -88,8 +79,6 @@ class PointingDetector:
         image_landmarks,
         world_landmarks,
         now: float,
-        *,
-        allow_click: bool = True,
     ) -> PointingResult:
         if len(image_landmarks) < 21 or len(world_landmarks) < 21:
             self.reset()
@@ -116,38 +105,20 @@ class PointingDetector:
             _distance3(world_landmarks[mcp], world_landmarks[tip]) / scale
             for mcp, _, tip in other_fingers
         ]
-        folded = sum(
-            _joint_angle(world_landmarks[mcp], world_landmarks[pip], world_landmarks[tip]) < 150.0
-            or extension < 0.78
+        curled_fingers = [
+            _joint_angle(world_landmarks[mcp], world_landmarks[pip], world_landmarks[tip]) < 135.0
+            or extension < 0.50
             for (mcp, pip, tip), extension in zip(other_fingers, other_extensions, strict=True)
-        )
+        ]
+        folded = sum(curled_fingers)
         index_advantage = index_extension - max(other_extensions)
         index_extended = index_extension >= 0.50 and index_angle >= 130.0
-        is_pointing = index_extended and (folded >= 1 or index_advantage >= 0.10)
-
-        clicked = False
-        if allow_click:
-            self.thumb_distance_history = [
-                sample
-                for sample in self.thumb_distance_history
-                if 0.0 < now - sample[0] <= self.click_window_seconds
-            ]
-            if self.thumb_distance_history:
-                most_outward_distance = max(distance for _, distance in self.thumb_distance_history)
-                inward_distance = most_outward_distance - thumb_palm_distance
-                click_threshold = (
-                    self.click_inward_distance_pointing
-                    if self.active or is_pointing
-                    else self.click_inward_distance_idle
-                )
-                if (
-                    inward_distance >= click_threshold
-                    and now - self.last_click_at >= self.click_cooldown_seconds
-                ):
-                    clicked = True
-                    self.last_click_at = now
-        else:
-            self.thumb_distance_history.clear()
+        thumb_extended = thumb_palm_distance >= self.thumb_extension_min
+        is_pointing = (
+            index_extended
+            and thumb_extended
+            and folded == len(other_fingers)
+        )
 
         if is_pointing:
             self.release_since = None
@@ -165,9 +136,6 @@ class PointingDetector:
             else:
                 self.release_since = None
 
-        if allow_click:
-            self.thumb_distance_history.append((now, thumb_palm_distance))
-
         tip = image_landmarks[8]
         self.last_seen_at = now
         self.last_result = PointingResult(
@@ -179,7 +147,7 @@ class PointingDetector:
             index_angle_degrees=index_angle,
             index_advantage=index_advantage,
             curled_fingers=folded,
-            clicked=clicked,
+            thumb_extension=thumb_palm_distance,
         )
         return self.last_result
 

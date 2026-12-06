@@ -94,7 +94,7 @@ def create_landmarker(model_path: Path, delegate: str = "auto"):
                 delegate=selected_delegate,
             ),
             running_mode=mp.tasks.vision.RunningMode.VIDEO,
-            num_hands=1,
+            num_hands=2,
             min_hand_detection_confidence=0.55,
             min_hand_presence_confidence=0.55,
             min_tracking_confidence=0.55,
