@@ -44,7 +44,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--fps", type=float, default=30.0)
     run.add_argument("--dry-run", action="store_true", help="detect gestures without changing the desktop")
     run.add_argument("--no-preview", action="store_true", help="hide the live camera and landmark window")
+    run.add_argument("--show-keyboard", action="store_true", help="request the Plasma keyboard 10 seconds after the camera opens; use --no-preview")
     run.add_argument("--profile", action="store_true", help="report pipeline timing every five seconds")
+    run.add_argument("--voice-gesture", action="store_true", help="enable experimental Vocalinux dictation gesture")
     run.add_argument("--no-cursor", action="store_true", help="disable cursor movement, two-hand clicks, and left-hold")
     run.add_argument("--screen-size", type=_parse_screen_size, help="desktop size for cursor mapping, e.g. 1920x1080")
     run.add_argument(
@@ -144,6 +146,9 @@ def main() -> int:
             print("\nDisconnected from KWin.")
             return 0
     if args.command == "run":
+        if args.show_keyboard and (not args.no_preview or args.dry_run):
+            print("--show-keyboard requires --no-preview and cannot be used with --dry-run", file=sys.stderr)
+            return 2
         from .live import run_live
 
         try:
@@ -154,10 +159,12 @@ def main() -> int:
                     direction=args.direction,
                     dry_run=args.dry_run,
                     preview=not args.no_preview,
+                    show_keyboard=args.show_keyboard,
                     cursor_control=not args.no_cursor,
                     cursor_sensitivity=args.cursor_sensitivity,
                     inference_delegate=args.inference_delegate,
                     profile=args.profile,
+                    voice_gesture=args.voice_gesture,
                     screen_width=args.screen_size[0] if args.screen_size else None,
                     screen_height=args.screen_size[1] if args.screen_size else None,
                     width=args.width,

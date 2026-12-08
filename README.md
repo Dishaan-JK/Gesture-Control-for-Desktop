@@ -1,18 +1,108 @@
 # Gesture Control
 
-A local webcam gesture controller for KDE Plasma, based on the [stack plan](gesture_control_stack_plan.md). It recognizes a pinch flick for Show Desktop, an index-point pose for cursor movement, two-hand finger-flex clicks, a sustained thumb-index pinch for left-hold and drag, and a two-finger wave for the previous window. Flick thresholds still need calibration on the target webcam.
+Gesture Control is a local webcam controller for KDE Plasma. It turns hand movements into desktop actions: steer the pointer, right click, hold and drag, scroll down, toggle Show Desktop, and switch to the previous window. It supports one-hand gestures and two-hand control, where one hand points while the other operates mouse buttons. See [GESTURES.md](GESTURES.md) for the exact poses.
+
+The application captures frames with OpenCV, uses MediaPipe Hand Landmarker to estimate up to two hands, and applies gesture state machines to those landmarks. KWin receives Show Desktop requests over the session D-Bus; `ydotool` sends mouse and keyboard input for the other actions. Camera frames are processed locally in memory and are not saved or transmitted.
+
+This is a prototype for Linux and KDE Plasma, developed on CachyOS with an Intel integrated GPU. Gesture accuracy, scrolling distance, and responsiveness depend on the camera, lighting, hand position, and target app. Some newer gestures still need live calibration and verification.
 
 ## Setup
 
-Install Python 3.12 and [uv](https://docs.astral.sh/uv/), then from this directory run:
+These steps target CachyOS and other Arch-based systems. Run desktop commands in a terminal inside your signed-in KDE Plasma session, with a working webcam attached.
+
+### 1. Install system packages
 
 ```bash
+sudo pacman -S --needed uv v4l-utils ydotool xorg-xrandr mesa
+```
+
+`uv` manages Python and the project environment; `v4l-utils` provides camera diagnostics; `ydotool` sends pointer and keyboard input; `xorg-xrandr` helps detect screen size; and Mesa provides the graphics libraries used by the GPU delegate. A working KDE Plasma session and camera driver are also required. On another Linux distribution, install the equivalent packages and consult its `ydotool` service instructions.
+
+### 2. Enable virtual input
+
+The Arch `ydotool` package provides a user service and a udev rule for `/dev/uinput`. Check access in your desktop session:
+
+```bash
+sudo modprobe uinput
+ls -l /dev/uinput
+test -w /dev/uinput && echo 'uinput is writable' || echo 'uinput access is needed'
+```
+
+If it is not writable, one option is to grant the active local desktop session access with a udev rule:
+
+```bash
+echo 'KERNEL=="uinput", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/70-gesture-control-uinput.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger --name-match=uinput
+```
+
+Log out and back in, then repeat the access check. Access to `uinput` allows programs in your session to generate input events. Start and enable the user service:
+
+```bash
+systemctl --user enable --now ydotool.service
+systemctl --user status ydotool.service
+```
+
+If the device is unavailable after reboot, load `uinput` again with `sudo modprobe uinput`; for automatic loading, add `uinput` to a file under `/etc/modules-load.d/`. If the service fails, inspect `journalctl --user -u ydotool.service` and check device and socket permissions. Desktop input requires the daemon; dry-run recognition can be used without sending input.
+
+### 3. Install Python dependencies
+
+Open a terminal in the project root: the directory containing `pyproject.toml` and `uv.lock`. If necessary, change to the checkout, for example:
+
+```bash
+cd '/run/media/dishaanjk/DevCode/Gesture control'
+```
+
+The path above is specific to this machine. From the project root run:
+
+```bash
+uv python install 3.12
 uv sync --locked
 ```
 
-The camera and D-Bus checks must run in the signed-in KDE graphical session. They cannot be validated from a shell without camera and session-bus access.
+This creates `.venv` and installs the locked dependencies, including MediaPipe, OpenCV, and `dbus-fast`. The bundled hand model is checksum-verified; if it is absent, the app downloads it to the local cache. The Python packages and optional model download need internet access during setup.
 
-## Try it
+### 4. Start the application
+
+From the project root, start with a dry run:
+
+```bash
+uv run gesture-control run --device /dev/video0 --dry-run
+```
+
+Replace `/dev/video0` with the camera node found below if necessary. To control the desktop, run:
+
+```bash
+uv run gesture-control run --device /dev/video0
+```
+
+The default tries GPU inference and falls back to CPU. To require the GPU and avoid preview overhead:
+
+```bash
+uv run gesture-control run --device /dev/video0 --inference-delegate gpu --no-preview
+```
+
+The GPU command fails if the delegate cannot initialize. GPU execution needs a compatible GPU and graphics stack; MediaPipe uses OpenGL ES on Linux. The app prints its selected delegate on startup. Stop with `q` or Escape in the preview, or Ctrl+C in the terminal. If screen size detection fails, append `--screen-size 1920x1080` using your actual desktop dimensions.
+
+### Try gesture typing with Plasma Keyboard
+
+Install `plasma-keyboard` and select **Plasma Keyboard** in KDE System Settings → Keyboard → Virtual Keyboard. Then, from the project root, run:
+
+```bash
+uv run gesture-control run --device /dev/video0 --inference-delegate gpu --no-preview --show-keyboard
+```
+
+After the camera opens, you have 10 seconds to focus a text field. The app then asks KWin to show the keyboard for that field. Point with one hand, and use a short middle-finger hold and release on the other hand as a left click on a key. See [GESTURES.md](GESTURES.md) for the poses. If the keyboard does not appear, confirm the selected field supports the Plasma input method; the command reports the request, not proof that a key was typed. This trial uses your existing cursor and click behavior, which still requires live validation.
+
+For the experimental Vocalinux gesture, install and start Vocalinux separately, configure its shortcut as Right Shift in push-to-talk mode, and select the default microphone. The `parec` tool (provided by `libpulse` on Arch) and `ydotool` must be available. Focus the text field and run:
+
+```bash
+uv run gesture-control run --device /dev/video0 --inference-delegate gpu --no-preview --voice-gesture
+```
+
+Hold both hands in the curled-finger typing pose to request dictation. A separate sound-level monitor releases the shortcut after speech and a pause; Vocalinux transcribes into the application with focus. See [the gesture guide](GESTURES.md#start-vocalinux-dictation-experimental) for limitations and dry-run instructions. This integration requires live testing on your system.
+
+## Camera and session diagnostics
 
 List camera nodes and formats:
 

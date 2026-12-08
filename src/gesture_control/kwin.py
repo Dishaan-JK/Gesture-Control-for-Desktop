@@ -12,6 +12,8 @@ KWIN_INTERFACE = "org.kde.KWin"
 SCREENSAVER_SERVICE = "org.freedesktop.ScreenSaver"
 SCREENSAVER_PATH = "/ScreenSaver"
 SCREENSAVER_INTERFACE = "org.freedesktop.ScreenSaver"
+VIRTUAL_KEYBOARD_PATH = "/VirtualKeyboard"
+VIRTUAL_KEYBOARD_INTERFACE = "org.kde.kwin.VirtualKeyboard"
 
 
 class LockState(Enum):
@@ -107,6 +109,21 @@ class KWinConnector:
         visible = not await self.showing_desktop()
         await self.set_show_desktop(visible)
         return visible
+
+    async def show_virtual_keyboard(self) -> None:
+        """Ask KWin to show its configured input method for the focused client."""
+        self._require_connected()
+        try:
+            xml = await self._bus.introspect(KWIN_SERVICE, VIRTUAL_KEYBOARD_PATH)
+            obj = self._bus.get_proxy_object(KWIN_SERVICE, VIRTUAL_KEYBOARD_PATH, xml)
+            keyboard = obj.get_interface(VIRTUAL_KEYBOARD_INTERFACE)
+            if not await keyboard.get_available():
+                raise KWinUnavailable("KDE's virtual keyboard is not available; select Plasma Keyboard in System Settings")
+            await keyboard.call_force_activate()
+        except KWinUnavailable:
+            raise
+        except Exception as exc:
+            raise KWinUnavailable(f"Could not request the virtual keyboard: {exc}") from exc
 
     def _require_connected(self) -> None:
         if self._bus is None or self._kwin is None or self._properties is None:

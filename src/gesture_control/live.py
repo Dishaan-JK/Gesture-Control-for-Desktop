@@ -14,6 +14,8 @@ from .kwin import KWinConnector, KWinUnavailable, LockState
 from .pointing import PointingDetector, PointingResult
 from .pinch_hold import PinchHoldRecognizer, PinchHoldResult, measure_pinch_ratio
 from .scroll_gesture import ScrollGesture
+from .dictation_pose import DictationPose
+from .vocalinux import VocalinuxController
 from .two_hand_click import TwoHandClickRecognizer
 from .pointer import (
     PointerUnavailable,
@@ -53,12 +55,14 @@ async def run_live(
     direction: str,
     dry_run: bool,
     preview: bool,
+    show_keyboard: bool = False,
     cursor_control: bool = True,
     cursor_sensitivity: float = 2.0,
     screen_width: int | None = None,
     screen_height: int | None = None,
     inference_delegate: str = "auto",
     profile: bool = False,
+    voice_gesture: bool = False,
     width: int = 640,
     height: int = 480,
     fps: float = 30.0,
@@ -76,6 +80,8 @@ async def run_live(
     two_hand_click = TwoHandClickRecognizer()
     window_switcher = TwoFingerWaveRecognizer()
     scroll_gesture = ScrollGesture()
+    voice_pose = DictationPose()
+    vocalinux = VocalinuxController()
     scroll_hand_id: str | None = None
     pointer = None
     pointer_error = "cursor control disabled"
@@ -95,6 +101,8 @@ async def run_live(
     last_lock_check = 0.0
     last_dbus_reconnect = 0.0
     last_capture_retry = 0.0
+    keyboard_due: float | None = None
+    keyboard_requested = False
     lock_state = LockState.UNKNOWN
     status = "waiting for unlocked KDE session"
     event_count = 0
@@ -134,6 +142,8 @@ async def run_live(
             print("Pinch thumb and index, flick sideways, then open the pinch within about 1.5 seconds.")
             print("Hold index and middle straight, ring and pinky curled, then move your palm clearly along one horizontal or vertical axis to switch windows.")
             print("Hold index and middle up, then bend both to scroll down.")
+            if voice_gesture:
+                print("Hold both hands in the curled-finger typing pose to start Vocalinux dictation.")
             if cursor_control:
                 print("Point with index extended, thumb out and away from index, and other fingers curled to move the cursor.")
                 print("While pointing, straighten the other hand's index and middle fingers; flex index for right-click or hold middle down for left-hold, then straighten it to release.")
@@ -165,6 +175,9 @@ async def run_live(
                         status = f"session bus unavailable: {exc}"
 
                 if lock_state is not LockState.UNLOCKED:
+                    keyboard_due = None
+                    vocalinux.stop()
+                    voice_pose.reset()
                     scroll_gesture.reset()
                     scroll_hand_id = None
                     release_error = release_left_button()
@@ -232,13 +245,31 @@ async def run_live(
                     two_hand_click.reset()
                     window_switcher.reset()
                     print(f"Camera opened at {int(camera.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(camera.get(cv2.CAP_PROP_FRAME_HEIGHT))}.")
+                    if show_keyboard and not keyboard_requested:
+                        keyboard_due = time.monotonic() + 10.0
+                        print("Focus the text field; the Plasma keyboard will be requested in 10 seconds.", flush=True)
                     if profile:
                         print(f"Camera format: {camera_fourcc(camera)}; driver FPS: {camera.get(cv2.CAP_PROP_FPS):.1f}; buffer count: {camera.get(cv2.CAP_PROP_BUFFERSIZE):g}; request for 4 buffers accepted: {buffer_accepted}.")
+
+                if keyboard_due is not None and time.monotonic() >= keyboard_due:
+                    keyboard_due = None
+                    keyboard_requested = True
+                    try:
+                        if await kwin.lock_state() is LockState.UNLOCKED:
+                            await kwin.show_virtual_keyboard()
+                            print("Requested the Plasma keyboard for the focused text field.", flush=True)
+                        else:
+                            print("Keyboard request skipped: screen lock is locked or unknown.", flush=True)
+                    except KWinUnavailable as exc:
+                        print(f"Keyboard request failed: {exc}", flush=True)
 
                 capture_start = time.perf_counter() if profile else 0.0
                 ok, frame = camera.read()
                 capture_end = time.perf_counter() if profile else 0.0
                 if not ok or frame is None:
+                    keyboard_due = None
+                    vocalinux.stop()
+                    voice_pose.reset()
                     scroll_gesture.reset()
                     scroll_hand_id = None
                     release_error = release_left_button()
@@ -265,6 +296,36 @@ async def run_live(
                 result = landmarker.detect_for_video(mp_image, stamp_ms)
                 inference_end = time.perf_counter() if profile else 0.0
                 hands = result.hand_landmarks
+                if voice_gesture and not left_button_held:
+                    voice_detected = voice_pose.update(result.hand_world_landmarks, time.monotonic())
+                    if voice_detected and not vocalinux.active and not left_button_held:
+                        if dry_run:
+                            print("Vocalinux dictation pose detected (dry run); microphone unchanged.", flush=True)
+                        else:
+                            try:
+                                if await kwin.lock_state() is LockState.UNLOCKED:
+                                    vocalinux.start()
+                            except (KWinUnavailable, RuntimeError) as exc:
+                                print(f"Vocalinux gesture unavailable: {exc}", flush=True)
+                elif voice_gesture:
+                    voice_pose.reset()
+                if vocalinux.active or (voice_gesture and voice_pose.pose_since is not None):
+                    recognizer.reset()
+                    pinch_hold.reset()
+                    scroll_gesture.reset()
+                    window_switcher.reset()
+                    two_hand_click.reset()
+                    for detector in pointing_detectors.values():
+                        detector.reset()
+                    selected_point_hand = None
+                    if pointer is not None:
+                        pointer.reset_anchor()
+                    if preview:
+                        cv2.imshow(window_name, frame)
+                        if cv2.waitKey(1) & 0xFF in (27, ord("q")):
+                            return 0
+                    await asyncio.sleep(0)
+                    continue
                 if len(hands) != 1:
                     scroll_gesture.reset()
                     scroll_hand_id = None
@@ -747,6 +808,7 @@ async def run_live(
     except KeyboardInterrupt:
         return 0
     finally:
+        vocalinux.stop()
         release_error = release_left_button()
         if release_error:
             print(f"Left mouse button may still be held: {release_error}")

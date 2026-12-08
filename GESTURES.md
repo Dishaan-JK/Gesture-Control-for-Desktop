@@ -56,6 +56,16 @@ uv run gesture-control run --device /dev/video0 --inference-delegate gpu --dry-r
 
 **Effect:** Sends five downward mouse-wheel steps to the target under the cursor. This is an approximation of half a page; the actual distance depends on the application and its scroll settings. The action fires once per transition. Return to the start pose to rearm.
 
+## Start Vocalinux dictation (experimental)
+
+**Hands:** Two. Enable this gesture with `--voice-gesture` and keep Vocalinux running in push-to-talk mode with Right Shift as its shortcut. Select the default microphone in Vocalinux and place focus in the text field before starting; use `--no-preview` so the preview does not take focus.
+
+**Pose:** Hold both hands in front of the camera like you are resting them on a keyboard, with the fingers curled. Hold the pose for about 0.8 seconds. Move out of the pose for at least 0.4 seconds to rearm it. The recognizer requires at least three curled fingers on each detected hand and does not require a particular thumb position.
+
+**Effect:** The app holds Vocalinux's Right Shift shortcut and independently monitors the default microphone for speech. It releases the shortcut after approximately 1.5 seconds of silence, allowing Vocalinux to transcribe and type into the currently focused application. It also releases after 12 seconds without detected speech or after two minutes. Gesture actions are suspended while recording. `--dry-run` reports the pose without opening the microphone or sending the shortcut.
+
+The monitor uses sound level rather than speech understanding, so background noise can delay stopping and quiet speech may be missed. Vocalinux and the monitor both need access to the same default microphone. Recognition, shortcut delivery, typing, and camera pose have not yet been verified together in a live session. Avoid using this gesture while a separate Vocalinux recording is already active.
+
 ## Switch to the previous window
 
 **Hands:** One.
