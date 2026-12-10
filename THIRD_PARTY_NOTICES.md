@@ -2,7 +2,7 @@
 
 ## MediaPipe Hand Landmarker model
 
-`src/gesture_control/hand_landmarker.task` is Google's MediaPipe Hand Landmarker FP16 model bundle. It is distributed under the Apache License, Version 2.0. The full license text is in [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
+`src/gesture_control/hand_landmarker.task` and the same verified model bundled for Android in `mobile/assets/mediapipe/` are Google's MediaPipe Hand Landmarker FP16 model bundle. They are distributed under the Apache License, Version 2.0. The full license text is in [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt).
 
 - Copyright: Google LLC
 - Original model: <https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task>

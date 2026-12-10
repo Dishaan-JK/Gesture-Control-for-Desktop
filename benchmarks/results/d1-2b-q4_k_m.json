@@ -1,0 +1,120 @@
+{
+  "tag": "q4km_matched",
+  "rows": [
+    {
+      "expected": "thumb_up",
+      "chosen": "thumb_up",
+      "confidence": 0.9935541831581773,
+      "ms": 792.7092079999056,
+      "usage": {
+        "input_tokens": 193,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "victory",
+      "chosen": "victory",
+      "confidence": 0.9914097335841185,
+      "ms": 860.2614709998306,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "pointing",
+      "chosen": "pointing",
+      "confidence": 0.9903856633265775,
+      "ms": 865.2052030001869,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "thumb_up",
+      "chosen": "thumb_up",
+      "confidence": 0.9935541831581773,
+      "ms": 795.9153339998011,
+      "usage": {
+        "input_tokens": 193,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "victory",
+      "chosen": "victory",
+      "confidence": 0.9914097335841185,
+      "ms": 856.4927219999845,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "pointing",
+      "chosen": "pointing",
+      "confidence": 0.9903856633265775,
+      "ms": 861.0434049996911,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "thumb_up",
+      "chosen": "thumb_up",
+      "confidence": 0.9935541831581773,
+      "ms": 806.3167050004267,
+      "usage": {
+        "input_tokens": 193,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "victory",
+      "chosen": "victory",
+      "confidence": 0.9914097335841185,
+      "ms": 853.614916999959,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    },
+    {
+      "expected": "pointing",
+      "chosen": "pointing",
+      "confidence": 0.9903856633265775,
+      "ms": 852.6049370002511,
+      "usage": {
+        "input_tokens": 217,
+        "output_tokens": 0
+      }
+    }
+  ],
+  "median_ms": 853.614916999959,
+  "p95_ms": 865.2052030001869,
+  "correct": 9,
+  "memory": {
+    "process": {
+      "VmHWM": "214612 kB",
+      "VmRSS": "214612 kB",
+      "RssAnon": "167496 kB",
+      "RssFile": "13604 kB"
+    },
+    "gpu_clients": {
+      "60": {
+        "drm-total-system0": "0",
+        "drm-resident-system0": "0",
+        "drm-engine-render": "0 ns",
+        "drm-engine-compute": "0 ns"
+      },
+      "62": {
+        "drm-total-system0": "2046424 KiB",
+        "drm-resident-system0": "2042328 KiB",
+        "drm-engine-render": "8807259344 ns",
+        "drm-engine-compute": "0 ns"
+      }
+    }
+  }
+}

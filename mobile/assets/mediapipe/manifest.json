@@ -1,0 +1,10 @@
+{
+  "note": "Written by `dart run mediapipe_core:bundle_models`. List models in pubspec.yaml instead of editing this file.",
+  "models": [
+    {
+      "model": "mediapipe_vision: hand_landmarker",
+      "file": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+      "url": "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/74806d5014cdd5bd6ce94a80a0e4e93ae4cf2f9b/hand_landmarker.task"
+    }
+  ]
+}

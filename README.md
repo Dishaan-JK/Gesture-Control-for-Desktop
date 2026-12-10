@@ -6,6 +6,10 @@ The application captures frames with OpenCV, uses MediaPipe Hand Landmarker to e
 
 This is a prototype for Linux and KDE Plasma, developed on CachyOS with an Intel integrated GPU. Gesture accuracy, scrolling distance, and responsiveness depend on the camera, lighting, hand position, and target app. Some newer gestures still need live calibration and verification.
 
+## Android phone app
+
+The Flutter phone app is in [mobile/](mobile/). It tracks up to two hands with MediaPipe; one visible hand is enough for its gestures. With two hands, one index finger points while the other hand handles tap, scroll, Home, and Recent apps. The Android foreground service keeps the camera active while you switch apps, and Accessibility dispatches phone actions. See [mobile/README.md](mobile/README.md) for setup and gesture details.
+
 ## Setup
 
 These steps target CachyOS and other Arch-based systems. Run desktop commands in a terminal inside your signed-in KDE Plasma session, with a working webcam attached.
