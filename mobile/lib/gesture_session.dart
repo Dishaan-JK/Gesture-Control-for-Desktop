@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/widgets.dart';
@@ -23,6 +24,9 @@ class GestureSessionState {
     this.status = 'Camera is off',
     this.lastAction = 'No action yet',
     this.cursor,
+    this.preview,
+    this.previewRotation = 0,
+    this.hands = const [],
     this.error,
   });
 
@@ -33,6 +37,9 @@ class GestureSessionState {
   final String status;
   final String lastAction;
   final Offset? cursor;
+  final ui.Image? preview;
+  final int previewRotation;
+  final List<HandPose> hands;
   final String? error;
 
   GestureSessionState copyWith({
@@ -44,6 +51,10 @@ class GestureSessionState {
     String? lastAction,
     Offset? cursor,
     bool clearCursor = false,
+    ui.Image? preview,
+    bool clearPreview = false,
+    int? previewRotation,
+    List<HandPose>? hands,
     String? error,
     bool clearError = false,
   }) => GestureSessionState(
@@ -54,6 +65,9 @@ class GestureSessionState {
     status: status ?? this.status,
     lastAction: lastAction ?? this.lastAction,
     cursor: clearCursor ? null : cursor ?? this.cursor,
+    preview: clearPreview ? null : preview ?? this.preview,
+    previewRotation: previewRotation ?? this.previewRotation,
+    hands: hands ?? this.hands,
     error: clearError ? null : error ?? this.error,
   );
 }
@@ -70,6 +84,7 @@ class GestureSessionController extends Notifier<GestureSessionState> {
   int _lastTimestamp = -1;
   int _lastUiUpdateMs = -1000;
   int _lastCursorUpdateMs = -1000;
+  int? _lastRotationDegrees;
   int _startGeneration = 0;
   bool _reportedFrameError = false;
 
@@ -133,6 +148,7 @@ class GestureSessionController extends Notifier<GestureSessionState> {
         const Duration(seconds: 12),
       );
       _lastTimestamp = -1;
+      _lastRotationDegrees = null;
       _lastUiUpdateMs = -1000;
       _lastCursorUpdateMs = -1000;
       _reportedFrameError = false;
@@ -164,13 +180,19 @@ class GestureSessionController extends Notifier<GestureSessionState> {
   Future<void> stop({String status = 'Camera is off'}) async {
     _startGeneration++;
     await _releaseResources();
+    final oldPreview = state.preview;
     state = state.copyWith(
       isStarting: false,
       isRunning: false,
       handCount: 0,
       status: status,
       clearCursor: true,
+      clearPreview: true,
+      hands: const [],
     );
+    if (oldPreview != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => oldPreview.dispose());
+    }
   }
 
   Future<void> _releaseResources() async {
@@ -273,7 +295,12 @@ class GestureSessionController extends Notifier<GestureSessionState> {
         hands.add(
           HandPose(
             landmarks: landmarks
-                .map((point) => Offset(point.x, point.y))
+                .map(
+                  (point) => _rotateLandmark(
+                    Offset(point.x, point.y),
+                    frame.rotationDegrees,
+                  ),
+                )
                 .toList(growable: false),
             handedness: handedness?.categoryName,
             handednessScore: handedness?.score,
@@ -286,6 +313,11 @@ class GestureSessionController extends Notifier<GestureSessionState> {
         );
       }
       final nowMilliseconds = _lastTimestamp;
+      if (_lastRotationDegrees != null &&
+          _lastRotationDegrees != frame.rotationDegrees) {
+        _engine.update(const [], nowMilliseconds / 1000);
+      }
+      _lastRotationDegrees = frame.rotationDegrees;
       final frameResult = _engine.update(hands, nowMilliseconds / 1000);
       final frameCursor = frameResult.cursor;
       if (frameCursor != null && state.accessibilityEnabled) {
@@ -310,12 +342,26 @@ class GestureSessionController extends Notifier<GestureSessionState> {
       if (nowMilliseconds - _lastUiUpdateMs >= 80 ||
           frameResult.action != null) {
         _lastUiUpdateMs = nowMilliseconds;
+        final preview = await _decodePreview(rgba, frame.width, frame.height);
+        if (!state.isRunning && !state.isStarting) {
+          preview.dispose();
+          return;
+        }
+        final oldPreview = state.preview;
         state = state.copyWith(
           handCount: frameResult.handCount,
           status: frameResult.status,
           lastAction: lastAction,
           cursor: frameCursor,
+          preview: preview,
+          previewRotation: frame.rotationDegrees,
+          hands: hands,
         );
+        if (oldPreview != null) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => oldPreview.dispose(),
+          );
+        }
       }
     } catch (error) {
       if (!_reportedFrameError) {
@@ -330,6 +376,28 @@ class GestureSessionController extends Notifier<GestureSessionState> {
       _processingFrame = false;
     }
   }
+
+  Future<ui.Image> _decodePreview(Uint8List rgba, int width, int height) {
+    final completer = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      rgba,
+      width,
+      height,
+      ui.PixelFormat.rgba8888,
+      completer.complete,
+    );
+    return completer.future;
+  }
+
+  // MediaPipe returns coordinates in the unrotated input image. Match the
+  // clockwise rotation used by the camera preview and gesture engine.
+  Offset _rotateLandmark(Offset point, int degrees) =>
+      switch (((degrees ~/ 90) % 4 + 4) % 4) {
+        1 => Offset(1 - point.dy, point.dx),
+        2 => Offset(1 - point.dx, 1 - point.dy),
+        3 => Offset(point.dy, 1 - point.dx),
+        _ => point,
+      };
 
   String _actionLabel(MobileActionKind kind) => switch (kind) {
     MobileActionKind.tap => 'Tap',

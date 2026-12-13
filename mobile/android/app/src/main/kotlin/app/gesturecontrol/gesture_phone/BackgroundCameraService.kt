@@ -16,6 +16,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
 import android.media.ImageReader
 import android.os.Build
 import android.os.Handler
@@ -23,6 +24,8 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Size
+import android.view.Display
+import android.view.Surface
 import io.flutter.plugin.common.EventChannel
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -270,7 +273,7 @@ class BackgroundCameraService : Service() {
                     "type" to "frame",
                     "width" to image.width,
                     "height" to image.height,
-                    "rotationDegrees" to sensorRotation,
+                    "rotationDegrees" to imageRotationDegrees(),
                     "timestampMilliseconds" to now,
                     "planes" to planes,
                 ),
@@ -280,6 +283,20 @@ class BackgroundCameraService : Service() {
         } finally {
             image.close()
         }
+    }
+
+    private fun imageRotationDegrees(): Int {
+        val display = (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+        val displayDegrees = when (display?.rotation) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+        // The selected camera faces the screen. Recompute for every frame so
+        // changing the device orientation also updates inference and preview.
+        return (sensorRotation - displayDegrees + 360) % 360
     }
 
     private fun ByteBuffer.copyBytes(): ByteArray {

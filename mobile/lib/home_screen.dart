@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,6 +89,10 @@ class _GestureHomeScreenState extends ConsumerState<GestureHomeScreen>
             ),
             const SizedBox(height: 20),
             _TrackingCard(session: session, controller: controller),
+            if (session.isRunning && session.preview != null) ...[
+              const SizedBox(height: 12),
+              _HandPreview(session: session),
+            ],
             const SizedBox(height: 12),
             _SessionCard(session: session),
             if (!session.accessibilityEnabled) ...[
@@ -121,6 +126,107 @@ class _GestureHomeScreenState extends ConsumerState<GestureHomeScreen>
       ),
     );
   }
+}
+
+class _HandPreview extends StatelessWidget {
+  const _HandPreview({required this.session});
+  final GestureSessionState session;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = session.preview!;
+    final rotated = session.previewRotation % 180 != 0;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: rotated
+                ? image.height / image.width
+                : image.width / image.height,
+            child: CustomPaint(painter: _HandPainter(session)),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(10),
+            child: Text(
+              'LIVE HAND LANDMARKS',
+              style: TextStyle(fontSize: 11, letterSpacing: 1),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HandPainter extends CustomPainter {
+  _HandPainter(this.session);
+  final GestureSessionState session;
+  static const edges = <(int, int)>[
+    (0, 1),
+    (1, 2),
+    (2, 3),
+    (3, 4),
+    (0, 5),
+    (5, 6),
+    (6, 7),
+    (7, 8),
+    (5, 9),
+    (9, 10),
+    (10, 11),
+    (11, 12),
+    (9, 13),
+    (13, 14),
+    (14, 15),
+    (15, 16),
+    (13, 17),
+    (0, 17),
+    (17, 18),
+    (18, 19),
+    (19, 20),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final image = session.preview!;
+    final quarterTurns = ((session.previewRotation ~/ 90) % 4 + 4) % 4;
+    canvas.save();
+    canvas.translate(size.width, 0);
+    canvas.scale(-1, 1);
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.rotate(quarterTurns * math.pi / 2);
+    final rotated = quarterTurns.isOdd;
+    final width = rotated ? size.height : size.width;
+    final height = rotated ? size.width : size.height;
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: width, height: height),
+      Paint(),
+    );
+    canvas.restore();
+
+    final line = Paint()
+      ..color = const Color(0xFF80F2CF)
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    final point = Paint()..color = Colors.white;
+    for (final hand in session.hands) {
+      Offset at(int index) => Offset(
+        (1 - hand.landmarks[index].dx) * size.width,
+        hand.landmarks[index].dy * size.height,
+      );
+      for (final (a, b) in edges) {
+        canvas.drawLine(at(a), at(b), line);
+      }
+      for (var i = 0; i < 21; i++) {
+        canvas.drawCircle(at(i), 3, point);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _HandPainter oldDelegate) => true;
 }
 
 class _LiveDot extends StatelessWidget {
